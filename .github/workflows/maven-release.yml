@@ -2,7 +2,7 @@ name: Release
 
 # Builds a release from its tag, signs it, attests its provenance, and uploads it to the Central Portal.
 #
-# Trust boundary: the code of the calling repository (POM, Maven plugins, wrapper, scripts) only runs
+# Trust boundary: the code of the calling repository (POM, Maven plugins, wrapper, scripts, setup command) only runs
 # in the build job, which has no secrets and no OIDC token. The publish job has them, but it does not
 # check out the calling repository and only handles the files staged by the build job.
 #
@@ -15,6 +15,10 @@ on:
         description: 'JDK used to build the release'
         type: string
         required: true
+      setup-command:
+        description: 'Command to run before Maven (e.g. make deps), empty if there is nothing to set up'
+        type: string
+        default: ''
       rehearsal-version:
         description: 'Throwaway version for a rehearsal (e.g. 1.8.0-rehearsal.1), empty for a release'
         type: string
@@ -77,6 +81,11 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: ${{ inputs.java-version }}
+      - name: Run setup command
+        if: ${{ inputs.setup-command != '' }}
+        env:
+          SETUP_COMMAND: ${{ inputs.setup-command }}
+        run: bash -eo pipefail -c "$SETUP_COMMAND"
       - name: Set rehearsal version
         if: ${{ inputs.rehearsal-version != '' }}
         env:

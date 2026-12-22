@@ -1,7 +1,7 @@
 name: Prepare release
 
 # Creates the release commits and the tag with the Maven release plugin, and pushes them to the calling repository.
-# Maven runs without push credentials, only the last step gets the token.
+# The setup command and Maven run without push credentials, only the last step gets the token.
 
 on:
   workflow_call:
@@ -10,6 +10,10 @@ on:
         description: 'JDK used to prepare the release'
         type: string
         required: true
+      setup-command:
+        description: 'Command to run before Maven (e.g. make deps), empty if there is nothing to set up'
+        type: string
+        default: ''
       dry-run:
         description: 'Run release:prepare in dry-run mode only (no commit, no tag, no push)'
         type: boolean
@@ -46,6 +50,11 @@ jobs:
             echo "::error::Tag v$RELEASE_VERSION already exists"
             exit 1
           fi
+      - name: Run setup command
+        if: ${{ inputs.setup-command != '' }}
+        env:
+          SETUP_COMMAND: ${{ inputs.setup-command }}
+        run: bash -eo pipefail -c "$SETUP_COMMAND"
       - name: Prepare release
         env:
           DRY_RUN: ${{ inputs.dry-run }}
