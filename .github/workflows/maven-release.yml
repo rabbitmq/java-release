@@ -19,6 +19,10 @@ on:
         description: 'Command to run before Maven (e.g. make deps), empty if there is nothing to set up'
         type: string
         default: ''
+      coordinates:
+        description: 'Maven coordinates of the library (groupId:artifactId), to accept only its files, empty to skip this check'
+        type: string
+        default: ''
       rehearsal-version:
         description: 'Throwaway version for a rehearsal (e.g. 1.8.0-rehearsal.1), empty for a release'
         type: string
@@ -155,6 +159,8 @@ jobs:
           path: staged
       - name: Check staged files
         working-directory: staged
+        env:
+          COORDINATES: ${{ inputs.coordinates }}
         run: |
           PATTERN="^\./.+/${VERSION//./\\.}/[^/]+\.(jar|pom)(\.(md5|sha1|sha256|sha512))?$"
           UNEXPECTED=$(find . ! -type d ! -type f; find . -type f | grep -Ev "$PATTERN" || true)
@@ -162,6 +168,29 @@ jobs:
             echo "::error::Unexpected files for version $VERSION"
             echo "$UNEXPECTED"
             exit 1
+          fi
+          if [ -n "$COORDINATES" ]; then
+            if ! [[ "$COORDINATES" =~ ^[0-9A-Za-z._-]+:[0-9A-Za-z._-]+$ ]]; then
+              echo "::error::Invalid coordinates: '$COORDINATES'"
+              exit 1
+            fi
+            GROUP_ID="${COORDINATES%:*}"
+            ARTIFACT_ID="${COORDINATES#*:}"
+            BASE="./${GROUP_ID//.//}/$ARTIFACT_ID/$VERSION/$ARTIFACT_ID-$VERSION"
+            EXPECTED=$(printf '%s\n' "$BASE.jar" "$BASE-sources.jar" "$BASE-javadoc.jar" "$BASE.pom" | sort)
+            ACTUAL=$(find . -type f \( -name '*.jar' -o -name '*.pom' \) | sort)
+            if [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo "::error::The staged files are not the expected ones for $COORDINATES:$VERSION"
+              diff <(echo "$EXPECTED") <(echo "$ACTUAL") || true
+              exit 1
+            fi
+            # do not rely on the checksums of the build job
+            find . -type f ! -name '*.jar' ! -name '*.pom' -delete
+            while read -r file; do
+              for algorithm in md5 sha1 sha256 sha512; do
+                "${algorithm}sum" < "$file" | cut -d ' ' -f 1 | tr -d '\n' > "$file.$algorithm"
+              done
+            done <<< "$EXPECTED"
           fi
           find . -type f \( -name '*.jar' -o -name '*.pom' \) -print0 | sort -z | xargs -0 sha256sum
       - name: Attest build provenance
