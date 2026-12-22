@@ -108,6 +108,10 @@ Use a fixed command, never one built from a workflow input or another expression
 A rehearsal runs the whole release workflow on a branch, with a throwaway version like `1.8.0-rehearsal.1`.
 Drop the deployment in the Central Portal afterwards.
 
+## Verifying a Release
+
+[VERIFYING.md](VERIFYING.md) explains how to check the signatures and the provenance of a release.
+
 ## License
 
 [Apache License 2.0](LICENSE)
