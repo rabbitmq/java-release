@@ -22,6 +22,7 @@ Downloads the release files from Maven Central (or uses local files with --dir)
 and checks their PGP signatures, Sigstore signatures, and build provenance.
 
 The files must be signed by the shared release workflow, at the commit of one of its releases.
+They must be built from the current commit of the tag, if the source ref is a tag.
 
 Options:
   --repo <owner/repo>        Source repository of the library (required)
@@ -110,6 +111,19 @@ if [ "$CHECK_SIGNER" = true ]; then
   SIGNER_IDENTITY="^https://github\\.com/${SIGNER_WORKFLOW//./\\.}@(${SIGNER_REF//./\\.})\$"
 fi
 
+# A ref does not say which commit was built. For a tag, it must be the commit the tag points to now.
+SOURCE_SHA=""
+SIGSTORE_SOURCE_ARGS=(--certificate-github-workflow-ref "$SOURCE_REF")
+PROVENANCE_SOURCE_ARGS=(--source-ref "$SOURCE_REF")
+if [ "$CHECK_SIGNER" = true ] && [[ "$SOURCE_REF" == refs/tags/* ]]; then
+  if ! SOURCE_SHA="$(gh api "repos/$REPO/commits/$SOURCE_REF" --jq '.sha')"; then
+    echo "Could not find the commit of $SOURCE_REF in $REPO" >&2
+    exit 1
+  fi
+  SIGSTORE_SOURCE_ARGS+=(--certificate-github-workflow-sha "$SOURCE_SHA")
+  PROVENANCE_SOURCE_ARGS+=(--source-digest "$SOURCE_SHA")
+fi
+
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 export GNUPGHOME="$WORK_DIR/gnupg"
@@ -147,7 +161,7 @@ echo "Release:          $GROUP_ID:$ARTIFACT_ID:$VERSION"
 echo "Source:           ${DIR:-$MAVEN_REPOSITORY}"
 echo "PGP key:          $PGP_FINGERPRINT"
 echo "Signer identity:  ${SIGNER_IDENTITY:-not checked}"
-echo "Source repo/ref:  $REPO $SOURCE_REF"
+echo "Source repo/ref:  $REPO $SOURCE_REF${SOURCE_SHA:+ ($SOURCE_SHA)}"
 echo
 
 echo "Importing the PGP key from $KEYSERVER"
@@ -193,7 +207,7 @@ for file in $FILES; do
         --certificate-identity-regexp "$SIGNER_IDENTITY" \
         --certificate-oidc-issuer "$OIDC_ISSUER" \
         --certificate-github-workflow-repository "$REPO" \
-        --certificate-github-workflow-ref "$SOURCE_REF" \
+        "${SIGSTORE_SOURCE_ARGS[@]}" \
         "$WORK_DIR/$file" > "$WORK_DIR/cosign.log" 2>&1; then
       record "$file" "sigstore" "PASS" ""
     else
@@ -208,7 +222,7 @@ for file in $FILES; do
     if gh attestation verify "$WORK_DIR/$file" \
         --repo "$REPO" \
         --cert-identity-regex "$SIGNER_IDENTITY" \
-        --source-ref "$SOURCE_REF" \
+        "${PROVENANCE_SOURCE_ARGS[@]}" \
         --cert-oidc-issuer "$OIDC_ISSUER" \
         --deny-self-hosted-runners > "$WORK_DIR/gh.log" 2>&1; then
       record "$file" "provenance" "PASS" ""
