@@ -103,6 +103,7 @@ jobs:
 If the library needs something else before Maven, add `setup-command` to the inputs of both workflows, for example `setup-command: make deps`.
 In the release workflow, it runs in the `build` job, without any secrets.
 It must not change files under version control.
+Use a fixed command, never one built from a workflow input or another expression.
 
 A rehearsal runs the whole release workflow on a branch, with a throwaway version like `1.8.0-rehearsal.1`.
 Drop the deployment in the Central Portal afterwards.
