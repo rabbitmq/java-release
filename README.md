@@ -21,9 +21,10 @@ This way, the code of the library and its build plugins never have access to the
 
 * A `release-versions.txt` file with `RELEASE_VERSION`, `DEVELOPMENT_VERSION`, and `RELEASE_BRANCH`
 * The Maven wrapper, and a `release` profile that builds the main, sources, and javadoc JARs
-* `central-publishing-maven-plugin` 0.12.0 or later
+* `central-publishing-maven-plugin` 0.12.0 or later: it prepares the files to publish (Maven repository layout and checksums) in the `build` job, but does not upload them
 * A single-module Maven project
 * A `maven-central` environment with required reviewers, limited to the release branches and the `v*` tags, with these secrets: `CENTRAL_USERNAME`, `CENTRAL_TOKEN`, `MAVEN_GPG_PRIVATE_KEY`, and `MAVEN_GPG_PASSPHRASE`
+* If the repository only allows selected actions: `sigstore/cosign-installer`, in addition to the actions created by GitHub
 
 ## Usage
 
